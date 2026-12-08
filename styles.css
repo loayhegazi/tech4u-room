@@ -722,3 +722,112 @@ input[type="text"]:focus, input[type="password"]:focus {
   transition: transform .12s ease, background .12s ease;
 }
 .reaction-pop button:hover { transform: translateY(-2px) scale(1.08); background: rgba(148, 163, 184, .14); }
+
+/* ---------- polish pass: depth, hover, 3D ---------- */
+:root {
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 10px 24px rgba(3, 7, 18, .45);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 18px 44px rgba(3, 7, 18, .58);
+  --ring: 0 0 0 1px rgba(34, 211, 238, .35), 0 0 22px rgba(34, 211, 238, .18);
+}
+
+body {
+  background:
+    radial-gradient(1200px 640px at 10% -12%, rgba(34, 211, 238, .16), transparent 58%),
+    radial-gradient(980px 560px at 94% 4%, rgba(244, 114, 182, .13), transparent 60%),
+    radial-gradient(900px 700px at 50% 118%, rgba(167, 139, 250, .12), transparent 62%),
+    linear-gradient(180deg, #080D1A, #060A14 60%, #05080F);
+}
+
+.topbar {
+  background: linear-gradient(180deg, rgba(14, 21, 38, .92), rgba(9, 14, 26, .86));
+  border-bottom: 1px solid rgba(28, 39, 64, .9);
+  box-shadow: 0 10px 30px rgba(3, 7, 18, .5);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  z-index: 5;
+}
+
+.avatar {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08) inset, 0 6px 14px rgba(3, 7, 18, .5);
+  transition: transform .18s cubic-bezier(.2, .7, .3, 1), box-shadow .18s ease;
+}
+.row:hover .avatar { transform: translateY(-1px) scale(1.04); }
+
+.bubble {
+  background: linear-gradient(180deg, rgba(24, 34, 56, .96), rgba(15, 23, 41, .96));
+  border: 1px solid rgba(34, 46, 74, .95);
+  box-shadow: var(--shadow-1);
+  transition: transform .18s cubic-bezier(.2, .7, .3, 1), box-shadow .18s ease, border-color .18s ease;
+}
+.row:hover .bubble {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+  border-color: rgba(52, 68, 104, .95);
+}
+
+.row.mine .bubble {
+  background: linear-gradient(180deg, rgba(18, 62, 74, .96), rgba(12, 44, 54, .96));
+  border-color: rgba(27, 85, 102, .95);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 12px 28px rgba(6, 30, 38, .55);
+}
+.row.mine:hover .bubble {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .07) inset, 0 20px 46px rgba(6, 30, 38, .7);
+  border-color: rgba(34, 211, 238, .4);
+}
+
+.composer {
+  background: linear-gradient(180deg, rgba(15, 23, 41, .9), rgba(9, 14, 26, .92));
+  border: 1px solid rgba(28, 39, 64, .95);
+  box-shadow: 0 -10px 30px rgba(3, 7, 18, .45), 0 1px 0 rgba(255, 255, 255, .04) inset;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.composer input[type="text"], .composer textarea {
+  transition: box-shadow .18s ease, border-color .18s ease, background .18s ease;
+}
+.composer input[type="text"]:focus, .composer textarea:focus {
+  border-color: rgba(34, 211, 238, .45);
+  box-shadow: var(--ring);
+}
+
+button.primary, .composer button[type="submit"] {
+  box-shadow: 0 10px 24px rgba(34, 211, 238, .22);
+  transition: transform .15s cubic-bezier(.2, .7, .3, 1), box-shadow .18s ease, filter .18s ease;
+}
+button.primary:hover, .composer button[type="submit"]:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 16px 32px rgba(34, 211, 238, .3);
+}
+button.primary:active, .composer button[type="submit"]:active { transform: translateY(0) scale(.985); }
+
+.ghost, .status-chip, .pin-jump, .file-chip {
+  transition: transform .15s cubic-bezier(.2, .7, .3, 1), border-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.ghost:hover, .status-chip:hover, .file-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(3, 7, 18, .45);
+}
+
+.day {
+  background: rgba(17, 26, 46, .8);
+  border: 1px solid rgba(28, 39, 64, .9);
+  box-shadow: 0 8px 20px rgba(3, 7, 18, .4);
+  backdrop-filter: blur(6px);
+}
+
+.pin-banner {
+  box-shadow: 0 10px 26px rgba(3, 7, 18, .5);
+  border: 1px solid rgba(28, 39, 64, .95);
+}
+
+.messages { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  .row:hover .bubble, .row:hover .avatar, .ghost:hover, .status-chip:hover,
+  .file-chip:hover, button.primary:hover, .composer button[type="submit"]:hover,
+  .reaction-pop button:hover, .reaction:hover {
+    transform: none;
+  }
+  .messages { scroll-behavior: auto; }
+}
