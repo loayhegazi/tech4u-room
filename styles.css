@@ -665,3 +665,60 @@ input[type="text"]:focus, input[type="password"]:focus {
 .row:hover .pin-btn, .pin-btn:focus-visible { opacity: 1; }
 .pin-btn:hover { color: var(--cyan); }
 @media (hover: none) { .pin-btn { opacity: .5; } }
+
+/* ---------- reactions ---------- */
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(148, 163, 184, .1);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: transform .12s ease, border-color .12s ease, background .12s ease;
+}
+.reaction:hover { transform: translateY(-1px); border-color: #2A3857; }
+.reaction.mine { background: rgba(34, 211, 238, .16); border-color: rgba(34, 211, 238, .45); }
+.react-btn {
+  background: transparent;
+  border: 0;
+  color: var(--muted, #7C8AA5);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.react-btn:hover { color: var(--text); background: rgba(148, 163, 184, .12); }
+.reaction-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  gap: 4px;
+  background: #0D1526;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 8px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .5);
+}
+.reaction-pop button {
+  background: transparent;
+  border: 0;
+  font-size: 19px;
+  line-height: 1;
+  padding: 5px 6px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: transform .12s ease, background .12s ease;
+}
+.reaction-pop button:hover { transform: translateY(-2px) scale(1.08); background: rgba(148, 163, 184, .14); }

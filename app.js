@@ -49,6 +49,7 @@
     lastSeen: {},
     pinId: null,
     videoStatus: null,
+    reactions: {},
     loading: false,
     userScrolled: false
   };
@@ -272,6 +273,107 @@
     if (res.error) toast("Status not saved: " + res.error.message);
   }
 
+  /* ---------- reactions ---------- */
+  var REACTION_SET = ["\ud83d\udc4d", "\u2764\ufe0f", "\ud83d\ude02", "\ud83d\ude2e", "\ud83d\ude4f", "\ud83c\udf89"];
+
+  function reactionsFor(id) {
+    return state.reactions[String(id)] || {};
+  }
+
+  async function loadReactions() {
+    var res = await sb.from("room_reactions").select("message_id, member, emoji");
+    if (res.error) return;
+    var map = {};
+    res.data.forEach(function (r) {
+      var key = String(r.message_id);
+      map[key] = map[key] || {};
+      map[key][r.emoji] = map[key][r.emoji] || [];
+      map[key][r.emoji].push(r.member);
+    });
+    state.reactions = map;
+    Object.keys(map).forEach(renderReactions);
+  }
+
+  function applyReaction(row, kind) {
+    var key = String(row.message_id);
+    var bucket = state.reactions[key] || (state.reactions[key] = {});
+    Object.keys(bucket).forEach(function (emoji) {
+      var idx = bucket[emoji].indexOf(row.member);
+      if (idx !== -1) bucket[emoji].splice(idx, 1);
+      if (!bucket[emoji].length) delete bucket[emoji];
+    });
+    if (kind !== "DELETE" && row.emoji) {
+      bucket[row.emoji] = bucket[row.emoji] || [];
+      if (bucket[row.emoji].indexOf(row.member) === -1) bucket[row.emoji].push(row.member);
+    }
+    renderReactions(key);
+  }
+
+  function renderReactions(id) {
+    var row = el.messages.querySelector('[data-id="' + String(id) + '"]');
+    if (!row) return;
+    var host = row.querySelector('[data-role="reactions"]');
+    if (!host) return;
+    var bucket = reactionsFor(id);
+    host.innerHTML = "";
+    Object.keys(bucket).forEach(function (emoji) {
+      var members = bucket[emoji];
+      if (!members || !members.length) return;
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "reaction" + (state.me && members.indexOf(state.me.id) !== -1 ? " mine" : "");
+      chip.textContent = emoji + " " + members.length;
+      chip.title = members.map(function (m) { return memberFor(m).display_name; }).join(", ");
+      chip.addEventListener("click", function () { toggleReaction(id, emoji); });
+      host.appendChild(chip);
+    });
+    host.hidden = host.childElementCount === 0;
+  }
+
+  async function toggleReaction(id, emoji) {
+    if (!state.me) return;
+    var bucket = reactionsFor(id);
+    var mine = (bucket[emoji] || []).indexOf(state.me.id) !== -1;
+    if (mine) {
+      await sb.from("room_reactions").delete().eq("message_id", id).eq("member", state.me.id);
+    } else {
+      var res = await sb.from("room_reactions")
+        .upsert({ message_id: id, member: state.me.id, emoji: emoji }, { onConflict: "message_id,member" });
+      if (res.error) toast("Reaction not saved: " + res.error.message);
+    }
+  }
+
+  function openReactionPicker(id, anchor) {
+    var old = document.querySelector(".reaction-pop");
+    if (old) old.remove();
+    var pop = document.createElement("div");
+    pop.className = "reaction-pop";
+    REACTION_SET.forEach(function (emoji) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = emoji;
+      b.addEventListener("click", function (event) {
+        event.stopPropagation();
+        pop.remove();
+        toggleReaction(id, emoji);
+      });
+      pop.appendChild(b);
+    });
+    document.body.appendChild(pop);
+    var box = anchor.getBoundingClientRect();
+    var width = pop.offsetWidth || 240;
+    pop.style.top = Math.max(8, box.top - (pop.offsetHeight || 44) - 8) + "px";
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - width - 12, box.left - 8)) + "px";
+    setTimeout(function () {
+      document.addEventListener("click", function close(ev) {
+        if (!pop.contains(ev.target)) {
+          pop.remove();
+          document.removeEventListener("click", close);
+        }
+      });
+    }, 0);
+  }
+
   /* ---------- pinned message ---------- */
 
   async function loadPin() {
@@ -417,6 +519,7 @@
     await loadMembers();
     await loadMessages();
     await loadPin();
+    await loadReactions();
     subscribe();
     startPresence();
     startTyping();
@@ -658,6 +761,11 @@
         upsertMessage(row);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "room_pins" }, function () { loadPin(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "room_reactions" }, function (payload) {
+        var row = (payload.new && payload.new.message_id) ? payload.new : payload.old;
+        if (!row) return;
+        applyReaction(row, payload.eventType);
+      })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, function (payload) {
         var row = payload.new;
         if (!row) return;
@@ -1015,6 +1123,7 @@
     }
     var row = buildRow(message, isPending);
     el.messages.appendChild(row);
+    if (!isPending) renderReactions(message.id);
     return row;
   }
 
@@ -1103,6 +1212,17 @@
     } else {
       meta.appendChild(document.createTextNode(clock(when)));
       if (!gone) {
+        var reactBtn = document.createElement("button");
+        reactBtn.type = "button";
+        reactBtn.className = "react-btn";
+        reactBtn.textContent = "\u263a";
+        reactBtn.title = "React to this message";
+        reactBtn.setAttribute("aria-label", "React to this message");
+        reactBtn.addEventListener("click", function (event) {
+          event.stopPropagation();
+          openReactionPicker(message.id, reactBtn);
+        });
+        meta.appendChild(reactBtn);
         var pinBtn = document.createElement("button");
         pinBtn.type = "button";
         pinBtn.className = "pin-btn";
@@ -1135,6 +1255,12 @@
       }
     }
     stack.appendChild(meta);
+
+    var reactions = document.createElement("div");
+    reactions.className = "reactions";
+    reactions.dataset.role = "reactions";
+    reactions.hidden = true;
+    stack.appendChild(reactions);
 
     row.appendChild(avatar);
     row.appendChild(stack);
