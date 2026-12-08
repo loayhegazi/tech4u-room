@@ -104,10 +104,11 @@ input[type="text"]:focus, input[type="password"]:focus {
 
 .app {
   height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  max-width: 900px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   position: relative;
 }
 
@@ -237,7 +238,7 @@ input[type="text"]:focus, input[type="password"]:focus {
   user-select: none;
 }
 
-.stack { display: flex; flex-direction: column; gap: 3px; max-width: min(76%, 520px); min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 3px; max-width: min(74%, 760px); min-width: 0; }
 .row.mine .stack { align-items: flex-end; }
 
 .who { font-size: 11.5px; color: var(--muted); margin: 0 2px 2px; }
@@ -830,4 +831,14 @@ button.primary:active, .composer button[type="submit"]:active { transform: trans
     transform: none;
   }
   .messages { scroll-behavior: auto; }
+}
+
+/* full-width room: use the space on wide screens, keep lines readable */
+@media (min-width: 900px) {
+  .messages { padding: 18px 26px 12px; }
+  .topbar { padding: 12px 22px; padding-top: calc(12px + env(safe-area-inset-top)); }
+  .composer { padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1500px) {
+  .stack { max-width: min(70%, 900px); }
 }
