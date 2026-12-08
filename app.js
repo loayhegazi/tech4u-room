@@ -35,6 +35,7 @@
     presenceChannel: null,
     typingChannel: null,
     typing: {},
+    lastSeen: {},
     loading: false,
     userScrolled: false
   };
@@ -305,6 +306,7 @@
     subscribe();
     startPresence();
     startTyping();
+    setInterval(renderPresence, 30000);
     el.input.focus();
   }
 
@@ -565,24 +567,45 @@
     if (el.presence) el.presence.textContent = names.length ? "Private room" : "";
     if (!el.presenceBar) return;
     el.presenceBar.innerHTML = "";
-    online.forEach(function (id) {
+    var shown = 0;
+    ids.forEach(function (id) {
       var m = state.members[id];
+      var live = !!state.online[id];
+      var last = state.lastSeen[id];
+      if (!live && !last) return;
       var chip = document.createElement("div");
-      chip.className = "chip";
+      chip.className = "chip" + (live ? "" : " offline");
       var av = document.createElement("span");
       av.className = "avatar-sm";
       av.style.background = colorFor(m.username);
       av.textContent = initials(m.display_name);
       var nm = document.createElement("span");
       nm.textContent = state.me && id === state.me.id ? "You" : m.display_name;
-      var dot = document.createElement("span");
-      dot.className = "dot";
       chip.appendChild(av);
       chip.appendChild(nm);
+      if (!live && last) {
+        var seen = document.createElement("span");
+        seen.className = "seen";
+        seen.textContent = "\u00b7 " + agoLabel(last);
+        chip.appendChild(seen);
+      }
+      var dot = document.createElement("span");
+      dot.className = "dot" + (live ? "" : " off");
       chip.appendChild(dot);
       el.presenceBar.appendChild(chip);
+      shown++;
     });
-    el.presenceBar.hidden = online.length === 0;
+    el.presenceBar.hidden = shown === 0;
+  }
+
+  function agoLabel(ts) {
+    var diff = Date.now() - ts;
+    if (diff < 60000) return "now";
+    var mins = Math.floor(diff / 60000);
+    if (mins < 60) return mins + "m";
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + "h";
+    return Math.floor(hours / 24) + "d";
   }
 
   /* ---------- typing indicator ---------- */
@@ -858,6 +881,12 @@
     var mine = state.me && message.sender === state.me.id;
     var gone = !!message.deleted_at;
     state.byId[message.id] = message;
+    if (message.created_at) {
+      var seenAt = new Date(message.created_at).getTime();
+      if (!state.lastSeen[message.sender] || seenAt > state.lastSeen[message.sender]) {
+        state.lastSeen[message.sender] = seenAt;
+      }
+    }
 
     var row = document.createElement("div");
     row.className = "row" + (mine ? " mine" : "") + (isPending ? " pending" : "");

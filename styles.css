@@ -572,3 +572,7 @@ input[type="text"]:focus, input[type="password"]:focus {
 .file-chip:hover { border-color: #2A3857; }
 .file-icon { font-size: 16px; }
 .file-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.chip.offline { opacity: .62; }
+.chip .seen { font-size: 11px; color: var(--muted); }
+.chip .dot.off { background: #64748B; box-shadow: none; }
