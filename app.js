@@ -558,12 +558,7 @@
     var ids = Object.keys(state.members);
     var online = ids.filter(function (id) { return state.online[id]; });
     var names = online.map(function (id) { return state.members[id].display_name; });
-    if (!ids.length) { el.presence.textContent = ""; return; }
-    if (names.length <= 1) {
-      el.presence.textContent = names.length === 1 ? names[0] + " is here" : "No one else here right now";
-    } else {
-      el.presence.textContent = names.join(", ") + " here";
-    }
+    if (el.presence) el.presence.textContent = names.length ? "Private room" : "";
     if (!el.presenceBar) return;
     el.presenceBar.innerHTML = "";
     online.forEach(function (id) {
