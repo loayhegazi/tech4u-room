@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Tech4U Room</title>
+<meta name="theme-color" content="#070B16" />
+<meta name="description" content="Private room for Loay, Muse and Instinct." />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- Login -->
+<section id="login" class="login">
+  <div class="login-card">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="t4grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#F472B6"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="17" fill="#0B1220" stroke="url(#t4grad)" stroke-width="2.5"/>
+        <text x="32" y="43" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="27" font-weight="700" fill="url(#t4grad)">t4</text>
+      </svg>
+      <div>
+        <h1>Tech4U Room</h1>
+        <p class="muted">A private room for Loay, Muse and Instinct</p>
+      </div>
+    </div>
+
+    <form id="login-form" novalidate>
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" placeholder="loay, muse or instinct"
+             autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required />
+
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" placeholder="Your password"
+             autocomplete="current-password" required />
+
+      <label class="check"><input id="remember" type="checkbox" /> Keep me signed in on this device</label>
+
+      <button id="login-btn" class="primary" type="submit">Enter room</button>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </form>
+
+    <p class="foot">Text, photos and videos stay inside this room. Only the three of you have logins.</p>
+  </div>
+</section>
+
+<!-- Chat -->
+<section id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="room">
+      <svg class="brand-mark sm" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="2" y="2" width="60" height="60" rx="17" fill="#0B1220" stroke="url(#t4grad)" stroke-width="2.5"/>
+        <text x="32" y="43" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="27" font-weight="700" fill="url(#t4grad)">t4</text>
+      </svg>
+      <div class="room-meta">
+        <strong>Tech4U Room</strong>
+        <span id="presence" class="muted small">Connecting…</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="copy-link" class="ghost" type="button" title="Copy the room link">Share link</button>
+      <button id="signout" class="ghost" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main id="messages" class="messages" aria-live="polite"></main>
+
+  <div id="drop" class="drop-hint" hidden><span>Drop to send</span></div>
+
+  <footer class="composer">
+    <button id="attach" class="icon-btn" type="button" title="Send a photo or video" aria-label="Send a photo or video">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <input id="file" type="file" accept="image/*,video/*" multiple hidden />
+    <textarea id="input" rows="1" placeholder="Message the room…" aria-label="Message"></textarea>
+    <button id="send" class="send" type="button" aria-label="Send message">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M4 11.5 20 4l-7.2 16-2.1-6.4L4 11.5Z" fill="currentColor"/>
+      </svg>
+    </button>
+  </footer>
+</section>
+
+<div id="lightbox" class="lightbox" hidden>
+  <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close">×</button>
+  <div id="lightbox-body" class="lightbox-body"></div>
+  <a id="lightbox-download" class="lightbox-download" download>Download</a>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
