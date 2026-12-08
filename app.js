@@ -32,6 +32,8 @@
     online: {},
     insertChannel: null,
     presenceChannel: null,
+    typingChannel: null,
+    typing: {},
     loading: false,
     userScrolled: false
   };
@@ -65,6 +67,8 @@
     el.lightboxClose = $("lightbox-close");
     el.lightboxDownload = $("lightbox-download");
     el.toast = $("toast");
+    el.presenceBar = $("presence-bar");
+    el.typing = $("typing");
     el.replyStrip = $("reply-strip");
     el.replyName = $("reply-name");
     el.replyText = $("reply-text");
@@ -298,6 +302,7 @@
     await loadMessages();
     subscribe();
     startPresence();
+    startTyping();
     el.input.focus();
   }
 
@@ -369,6 +374,7 @@
       await sb.auth.signOut();
       if (state.insertChannel) sb.removeChannel(state.insertChannel);
       if (state.presenceChannel) sb.removeChannel(state.presenceChannel);
+      if (state.typingChannel) sb.removeChannel(state.typingChannel);
       state.me = null;
       showLogin();
     });
@@ -400,7 +406,10 @@
         sendText();
       }
     });
-    el.input.addEventListener("input", autoGrow);
+    el.input.addEventListener("input", function () {
+      autoGrow();
+      pingTyping();
+    });
 
     el.attach.addEventListener("click", function () { el.file.click(); });
     el.file.addEventListener("change", function () {
@@ -543,17 +552,79 @@
   }
 
   function renderPresence() {
-    var names = Object.keys(state.members).map(function (id) {
-      var m = state.members[id];
-      return { name: m.display_name, online: !!state.online[id] };
-    });
-    var online = names.filter(function (n) { return n.online; }).map(function (n) { return n.name; });
-    if (!names.length) { el.presence.textContent = ""; return; }
-    if (online.length <= 1) {
-      el.presence.textContent = online.length === 1 ? online[0] + " is here" : "No one else here right now";
+    var ids = Object.keys(state.members);
+    var online = ids.filter(function (id) { return state.online[id]; });
+    var names = online.map(function (id) { return state.members[id].display_name; });
+    if (!ids.length) { el.presence.textContent = ""; return; }
+    if (names.length <= 1) {
+      el.presence.textContent = names.length === 1 ? names[0] + " is here" : "No one else here right now";
     } else {
-      el.presence.textContent = online.join(", ") + " here";
+      el.presence.textContent = names.join(", ") + " here";
     }
+    if (!el.presenceBar) return;
+    el.presenceBar.innerHTML = "";
+    online.forEach(function (id) {
+      var m = state.members[id];
+      var chip = document.createElement("div");
+      chip.className = "chip";
+      var av = document.createElement("span");
+      av.className = "avatar-sm";
+      av.style.background = colorFor(m.username);
+      av.textContent = initials(m.display_name);
+      var nm = document.createElement("span");
+      nm.textContent = state.me && id === state.me.id ? "You" : m.display_name;
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      chip.appendChild(av);
+      chip.appendChild(nm);
+      chip.appendChild(dot);
+      el.presenceBar.appendChild(chip);
+    });
+    el.presenceBar.hidden = online.length === 0;
+  }
+
+  /* ---------- typing indicator ---------- */
+
+  function startTyping() {
+    if (state.typingChannel) sb.removeChannel(state.typingChannel);
+    state.typingChannel = sb.channel("room-typing", { config: { broadcast: { self: false } } });
+    state.typingChannel
+      .on("broadcast", { event: "typing" }, function (payload) {
+        var data = payload && payload.payload ? payload.payload : null;
+        if (!data || !data.id) return;
+        if (state.me && data.id === state.me.id) return;
+        state.typing[data.id] = Date.now();
+        renderTyping();
+      })
+      .subscribe();
+  }
+
+  var lastTypingPing = 0;
+  function pingTyping() {
+    if (!state.typingChannel || !state.me) return;
+    var now = Date.now();
+    if (now - lastTypingPing < 1800) return;
+    lastTypingPing = now;
+    state.typingChannel.send({ type: "broadcast", event: "typing", payload: { id: state.me.id } });
+  }
+
+  function renderTyping() {
+    if (!el.typing) return;
+    var now = Date.now();
+    Object.keys(state.typing).forEach(function (id) {
+      if (now - state.typing[id] >= 4000) delete state.typing[id];
+    });
+    var active = Object.keys(state.typing);
+    if (!active.length) {
+      el.typing.hidden = true;
+      el.typing.textContent = "";
+      return;
+    }
+    var names = active.map(function (id) { return memberFor(id).display_name; });
+    el.typing.textContent = names.join(", ") + (names.length === 1 ? " is typing…" : " are typing…");
+    el.typing.hidden = false;
+    clearTimeout(renderTyping.timer);
+    renderTyping.timer = setTimeout(renderTyping, 1200);
   }
 
   /* ---------- media ---------- */
