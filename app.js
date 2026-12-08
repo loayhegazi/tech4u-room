@@ -51,6 +51,8 @@
     el.send = $("send");
     el.attach = $("attach");
     el.file = $("file");
+    el.emoji = $("emoji");
+    el.emojiPanel = $("emoji-panel");
     el.presence = $("presence");
     el.copyLink = $("copy-link");
     el.signout = $("signout");
@@ -119,6 +121,76 @@
   function isLastRow(node) {
     var rows = el.messages.querySelectorAll(".row");
     return rows.length > 0 && rows[rows.length - 1] === node;
+  }
+
+  /* ---------- emoji picker ---------- */
+
+  var EMOJIS = ["😀","😄","😅","😂","🙂","😉","😊","😍","😘","😎","🤔","😐","😴","😢","😭","😡","🤯","😬","🙌","👏","👍","👎","👌","🙏","💪","🤝","👀","🔥","✨","🎉","❤️","💙","💔","✅","❌","⚡","🚀","💡","📌","⏰","☕","🍕","🎮","🎵","🧪","📷","🎬","🌙"];
+
+  function buildEmojiPanel() {
+    if (!el.emojiPanel || el.emojiPanel.childElementCount) return;
+    EMOJIS.forEach(function (ch) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = ch;
+      b.setAttribute("aria-label", ch);
+      b.addEventListener("click", function () {
+        insertEmoji(ch);
+      });
+      el.emojiPanel.appendChild(b);
+    });
+  }
+
+  function insertEmoji(ch) {
+    var input = el.input;
+    var start = input.selectionStart == null ? input.value.length : input.selectionStart;
+    var end = input.selectionEnd == null ? start : input.selectionEnd;
+    input.value = input.value.slice(0, start) + ch + input.value.slice(end);
+    var pos = start + ch.length;
+    input.focus();
+    try { input.setSelectionRange(pos, pos); } catch (e) {}
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function toggleEmoji(force) {
+    if (!el.emojiPanel) return;
+    buildEmojiPanel();
+    var show = typeof force === "boolean" ? force : el.emojiPanel.hidden;
+    el.emojiPanel.hidden = !show;
+  }
+
+  /* ---------- delete own message ---------- */
+
+  function requestDelete(message, row, btn) {
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = "Delete?";
+      setTimeout(function () {
+        if (!btn.isConnected || btn.dataset.armed !== "1") return;
+        btn.dataset.armed = "0";
+        btn.textContent = "✕";
+      }, 3500);
+      return;
+    }
+    doDelete(message, row, btn);
+  }
+
+  async function doDelete(message, row, btn) {
+    btn.disabled = true;
+    btn.textContent = "...";
+    var res = await sb.from("messages").delete().eq("id", message.id);
+    if (res.error) {
+      btn.disabled = false;
+      btn.dataset.armed = "0";
+      btn.textContent = "✕";
+      toast("Could not delete: " + res.error.message);
+      return;
+    }
+    if (message.media_path) {
+      sb.storage.from("chat-media").remove([message.media_path]);
+      delete state.signed[message.media_path];
+    }
+    if (row && row.parentNode) row.remove();
   }
 
   /* ---------- auth ---------- */
@@ -258,6 +330,19 @@
     el.file.addEventListener("change", function () {
       handleFiles(el.file.files);
       el.file.value = "";
+    });
+
+    el.emoji.addEventListener("click", function (event) {
+      event.stopPropagation();
+      toggleEmoji();
+    });
+    document.addEventListener("click", function (event) {
+      if (!el.emojiPanel || el.emojiPanel.hidden) return;
+      if (el.emojiPanel.contains(event.target) || el.emoji.contains(event.target)) return;
+      toggleEmoji(false);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") toggleEmoji(false);
     });
 
     el.input.addEventListener("paste", function (event) {
@@ -618,6 +703,19 @@
       meta.appendChild(document.createTextNode(message.media_type ? "Sending…" : "Sending…"));
     } else {
       meta.appendChild(document.createTextNode(clock(when)));
+      if (mine) {
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "del";
+        del.textContent = "✕";
+        del.title = "Delete message";
+        del.setAttribute("aria-label", "Delete message");
+        del.dataset.armed = "0";
+        del.addEventListener("click", function () {
+          requestDelete(message, row, del);
+        });
+        meta.appendChild(del);
+      }
     }
     stack.appendChild(meta);
 
