@@ -216,7 +216,18 @@
   async function doDelete(message, row, btn) {
     btn.disabled = true;
     btn.textContent = "...";
-    var res = await sb.from("messages").delete().eq("id", message.id);
+    var path = message.media_path;
+    var res = await sb.from("messages")
+      .update({
+        deleted_at: new Date().toISOString(),
+        body: null,
+        media_path: null,
+        media_type: null,
+        media_name: null
+      })
+      .eq("id", message.id)
+      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to, deleted_at")
+      .single();
     if (res.error) {
       btn.disabled = false;
       btn.dataset.armed = "0";
@@ -224,11 +235,13 @@
       toast("Could not delete: " + res.error.message);
       return;
     }
-    if (message.media_path) {
-      sb.storage.from("chat-media").remove([message.media_path]);
-      delete state.signed[message.media_path];
+    if (path) {
+      sb.storage.from("chat-media").remove([path]);
+      delete state.signed[path];
     }
-    if (row && row.parentNode) row.remove();
+    state.byId[res.data.id] = res.data;
+    var node = el.messages.querySelector('[data-id="' + String(message.id) + '"]');
+    if (node) node.replaceWith(buildRow(res.data));
   }
 
   /* ---------- auth ---------- */
@@ -299,7 +312,7 @@
   async function loadMessages() {
     state.loading = true;
     var res = await sb.from("messages")
-      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to")
+      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to, deleted_at")
       .order("created_at", { ascending: true })
       .limit(400);
 
@@ -497,6 +510,13 @@
         if (row.media_path) await ensureSigned([row.media_path]);
         upsertMessage(row);
       })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, function (payload) {
+        var row = payload.new;
+        if (!row) return;
+        state.byId[row.id] = row;
+        var node = el.messages.querySelector('[data-id="' + String(row.id) + '"]');
+        if (node && row.deleted_at) node.replaceWith(buildRow(row));
+      })
       .subscribe();
   }
 
@@ -640,7 +660,7 @@
         media_type: isImage ? "image" : "video",
         media_name: file.name || path.split("/").pop(),
         reply_to: state.replyTo ? state.replyTo.id : null
-      }).select("id, sender, body, media_path, media_type, media_name, created_at, reply_to").single();
+      }).select("id, sender, body, media_path, media_type, media_name, created_at, reply_to, deleted_at").single();
       if (ins.error) throw ins.error;
 
       await ensureSigned([path]);
@@ -671,7 +691,7 @@
       body: text,
       reply_to: state.replyTo ? state.replyTo.id : null
     })
-      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to").single();
+      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to, deleted_at").single();
 
     if (res.error) {
       removePending(tempId);
@@ -729,16 +749,28 @@
   }
 
   function appendMessage(message, isPending) {
-    var stick = nearBottom();
     var when = new Date(message.created_at);
     var label = dayLabel(when);
     if (label !== state.lastDay) {
       appendDay(label);
       state.lastDay = label;
     }
+    var row = buildRow(message, isPending);
+    el.messages.appendChild(row);
+    return row;
+  }
 
+  function canDelete(message) {
+    if (!state.me) return false;
+    if (message.sender === state.me.id) return true;
+    return state.me.username === "loay";
+  }
+
+  function buildRow(message, isPending) {
+    var when = new Date(message.created_at);
     var member = memberFor(message.sender);
     var mine = state.me && message.sender === state.me.id;
+    var gone = !!message.deleted_at;
     state.byId[message.id] = message;
 
     var row = document.createElement("div");
@@ -761,33 +793,40 @@
       stack.appendChild(who);
     }
 
-    if (message.reply_to && state.byId[message.reply_to]) {
-      var parentMsg = state.byId[message.reply_to];
-      var quote = document.createElement("button");
-      quote.type = "button";
-      quote.className = "quote";
-      quote.title = "Go to the quoted message";
-      var quoteWho = document.createElement("strong");
-      quoteWho.textContent = memberFor(parentMsg.sender).display_name;
-      var quoteText = document.createElement("span");
-      quoteText.textContent = snippet(parentMsg);
-      quote.appendChild(quoteWho);
-      quote.appendChild(quoteText);
-      quote.addEventListener("click", function () { jumpTo(parentMsg.id); });
-      stack.appendChild(quote);
-    }
+    if (gone) {
+      var tomb = document.createElement("div");
+      tomb.className = "bubble tombstone";
+      tomb.textContent = "This message was deleted";
+      stack.appendChild(tomb);
+    } else {
+      if (message.reply_to && state.byId[message.reply_to]) {
+        var parentMsg = state.byId[message.reply_to];
+        var quote = document.createElement("button");
+        quote.type = "button";
+        quote.className = "quote";
+        quote.title = "Go to the quoted message";
+        var quoteWho = document.createElement("strong");
+        quoteWho.textContent = memberFor(parentMsg.sender).display_name;
+        var quoteText = document.createElement("span");
+        quoteText.textContent = snippet(parentMsg);
+        quote.appendChild(quoteWho);
+        quote.appendChild(quoteText);
+        quote.addEventListener("click", function () { jumpTo(parentMsg.id); });
+        stack.appendChild(quote);
+      }
 
-    if (message.media_type) {
-      stack.appendChild(buildMedia(message, isPending, function () {
-        scrollToBottom(!state.userScrolled);
-      }));
-    }
+      if (message.media_type) {
+        stack.appendChild(buildMedia(message, isPending, function () {
+          scrollToBottom(!state.userScrolled);
+        }));
+      }
 
-    if (message.body) {
-      var bubble = document.createElement("div");
-      bubble.className = "bubble";
-      appendRichText(bubble, message.body);
-      stack.appendChild(bubble);
+      if (message.body) {
+        var bubble = document.createElement("div");
+        bubble.className = "bubble";
+        appendRichText(bubble, message.body);
+        stack.appendChild(bubble);
+      }
     }
 
     var meta = document.createElement("div");
@@ -796,22 +835,24 @@
       var spinner = document.createElement("span");
       spinner.className = "spinner";
       meta.appendChild(spinner);
-      meta.appendChild(document.createTextNode(message.media_type ? "Sending…" : "Sending…"));
+      meta.appendChild(document.createTextNode("Sending…"));
     } else {
       meta.appendChild(document.createTextNode(clock(when)));
-      var rep = document.createElement("button");
-      rep.type = "button";
-      rep.className = "reply-btn";
-      rep.textContent = "↩";
-      rep.title = "Reply to this message";
-      rep.setAttribute("aria-label", "Reply to this message");
-      rep.addEventListener("click", function () { setReply(message); });
-      meta.appendChild(rep);
-      if (mine) {
+      if (!gone) {
+        var rep = document.createElement("button");
+        rep.type = "button";
+        rep.className = "reply-btn";
+        rep.textContent = "\u21a9";
+        rep.title = "Reply to this message";
+        rep.setAttribute("aria-label", "Reply to this message");
+        rep.addEventListener("click", function () { setReply(message); });
+        meta.appendChild(rep);
+      }
+      if (!gone && canDelete(message)) {
         var del = document.createElement("button");
         del.type = "button";
         del.className = "del";
-        del.textContent = "✕";
+        del.textContent = "\u2715";
         del.title = "Delete message";
         del.setAttribute("aria-label", "Delete message");
         del.dataset.armed = "0";
@@ -825,7 +866,6 @@
 
     row.appendChild(avatar);
     row.appendChild(stack);
-    el.messages.appendChild(row);
     return row;
   }
 
