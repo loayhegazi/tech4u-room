@@ -110,7 +110,15 @@
 
   function scrollToBottom(force) {
     if (!force && !nearBottom()) return;
-    requestAnimationFrame(function () { el.messages.scrollTop = el.messages.scrollHeight; });
+    requestAnimationFrame(function () {
+      el.messages.scrollTop = el.messages.scrollHeight;
+      requestAnimationFrame(function () { el.messages.scrollTop = el.messages.scrollHeight; });
+    });
+  }
+
+  function isLastRow(node) {
+    var rows = el.messages.querySelectorAll(".row");
+    return rows.length > 0 && rows[rows.length - 1] === node;
   }
 
   /* ---------- auth ---------- */
@@ -532,8 +540,9 @@
     if (el.messages.querySelector('[data-id="' + String(row.id) + '"]')) return;
     var empty = el.messages.querySelector(".empty");
     if (empty) empty.remove();
+    var stick = nearBottom();
     appendMessage(row);
-    scrollToBottom(false);
+    scrollToBottom(stick);
   }
 
   function addPending(message) {
@@ -556,6 +565,7 @@
   }
 
   function appendMessage(message, isPending) {
+    var stick = nearBottom();
     var when = new Date(message.created_at);
     var label = dayLabel(when);
     if (label !== state.lastDay) {
@@ -587,7 +597,9 @@
     }
 
     if (message.media_type) {
-      stack.appendChild(buildMedia(message, isPending));
+      stack.appendChild(buildMedia(message, isPending, function () {
+        scrollToBottom(stick && isLastRow(row));
+      }));
     }
 
     if (message.body) {
@@ -612,9 +624,10 @@
     row.appendChild(avatar);
     row.appendChild(stack);
     el.messages.appendChild(row);
+    return row;
   }
 
-  function buildMedia(message, isPending) {
+  function buildMedia(message, isPending, onGrow) {
     var wrap = document.createElement("div");
     wrap.className = "bubble-media";
     var url = isPending ? message.local_url : state.signed[message.media_path];
@@ -631,14 +644,14 @@
       video.playsInline = true;
       video.preload = "metadata";
       video.src = url + (isPending ? "" : "#t=0.1");
-      video.addEventListener("loadeddata", function () { scrollToBottom(false); });
+      video.addEventListener("loadeddata", function () { if (onGrow) onGrow(); });
       wrap.appendChild(video);
     } else {
       var img = document.createElement("img");
       img.src = url;
       img.alt = message.media_name || "Photo";
       img.loading = "lazy";
-      img.addEventListener("load", function () { scrollToBottom(false); });
+      img.addEventListener("load", function () { if (onGrow) onGrow(); });
       img.addEventListener("click", function () {
         openLightbox(url, message.media_type, message.media_name);
       });
