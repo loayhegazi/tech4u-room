@@ -474,16 +474,11 @@ input[type="text"]:focus, input[type="password"]:focus {
 /* ---------- floating presence ---------- */
 
 .presence-bar {
-  position: absolute;
-  top: calc(58px + env(safe-area-inset-top));
-  left: 12px;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-start;
-  max-width: calc(100% - 24px);
-  z-index: 20;
-  pointer-events: none;
+  padding: 6px 12px 2px;
 }
 .chip {
   display: inline-flex;
