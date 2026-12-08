@@ -36,6 +36,7 @@
     typingChannel: null,
     typing: {},
     lastSeen: {},
+    pinId: null,
     loading: false,
     userScrolled: false
   };
@@ -70,6 +71,10 @@
     el.lightboxDownload = $("lightbox-download");
     el.toast = $("toast");
     el.mentionMenu = $("mention-menu");
+    el.pinBanner = $("pin-banner");
+    el.pinText = $("pin-text");
+    el.pinJump = $("pin-jump");
+    el.pinClear = $("pin-clear");
     el.presenceBar = $("presence-bar");
     el.typing = $("typing");
     el.replyStrip = $("reply-strip");
@@ -204,6 +209,51 @@
     setTimeout(function () { node.classList.remove("flash"); }, 1200);
   }
 
+  /* ---------- pinned message ---------- */
+
+  async function loadPin() {
+    var res = await sb.from("room_pins").select("message_id, created_at").order("created_at", { ascending: false }).limit(1);
+    if (res.error) return;
+    var row = res.data && res.data[0];
+    state.pinId = row ? row.message_id : null;
+    if (state.pinId && !state.byId[state.pinId]) {
+      var m = await sb.from("messages")
+        .select("id, sender, body, media_type, media_name, created_at")
+        .eq("id", state.pinId)
+        .maybeSingle();
+      if (!m.error && m.data) state.byId[m.data.id] = m.data;
+    }
+    renderPin();
+  }
+
+  function renderPin() {
+    if (!el.pinBanner) return;
+    var msg = state.pinId ? state.byId[state.pinId] : null;
+    if (!msg || msg.deleted_at) {
+      el.pinBanner.hidden = true;
+      el.pinText.textContent = "";
+      return;
+    }
+    el.pinText.textContent = memberFor(msg.sender).display_name + ": " + snippet(msg);
+    el.pinBanner.hidden = false;
+  }
+
+  async function pinMessage(message) {
+    var clear = await sb.from("room_pins").delete().neq("message_id", 0);
+    if (clear.error) { toast("Could not pin: " + clear.error.message); return; }
+    var res = await sb.from("room_pins").insert({ message_id: message.id, pinned_by: state.me.id });
+    if (res.error) { toast("Could not pin: " + res.error.message); return; }
+    state.pinId = message.id;
+    renderPin();
+  }
+
+  async function unpin() {
+    var res = await sb.from("room_pins").delete().neq("message_id", 0);
+    if (res.error) { toast("Could not unpin: " + res.error.message); return; }
+    state.pinId = null;
+    renderPin();
+  }
+
   /* ---------- delete own message ---------- */
 
   function requestDelete(message, row, btn) {
@@ -303,6 +353,7 @@
 
     await loadMembers();
     await loadMessages();
+    await loadPin();
     subscribe();
     startPresence();
     startTyping();
@@ -396,6 +447,8 @@
     el.send.addEventListener("click", sendText);
 
     if (el.replyCancel) el.replyCancel.addEventListener("click", clearReply);
+    if (el.pinClear) el.pinClear.addEventListener("click", unpin);
+    if (el.pinJump) el.pinJump.addEventListener("click", function () { if (state.pinId) jumpTo(state.pinId); });
 
     el.messages.addEventListener("scroll", function () {
       if (nearBottom()) state.userScrolled = false;
@@ -528,6 +581,7 @@
         if (row.media_path) await ensureSigned([row.media_path]);
         upsertMessage(row);
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "room_pins" }, function () { loadPin(); })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, function (payload) {
         var row = payload.new;
         if (!row) return;
@@ -966,6 +1020,14 @@
     } else {
       meta.appendChild(document.createTextNode(clock(when)));
       if (!gone) {
+        var pinBtn = document.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.className = "pin-btn";
+        pinBtn.textContent = "\ud83d\udccc";
+        pinBtn.title = "Pin this message";
+        pinBtn.setAttribute("aria-label", "Pin this message");
+        pinBtn.addEventListener("click", function () { pinMessage(message); });
+        meta.appendChild(pinBtn);
         var rep = document.createElement("button");
         rep.type = "button";
         rep.className = "reply-btn";

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#070B16" />
 <meta name="description" content="Private room for Loay, Muse and Instinct." />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=15" />
+<link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
 
@@ -70,6 +70,14 @@
 
   <div id="presence-bar" class="presence-bar" hidden></div>
 
+  <div id="pin-banner" class="pin-banner" hidden>
+    <button id="pin-jump" class="pin-jump" type="button">
+      <span class="pin-icon">\ud83d\udccc</span>
+      <span id="pin-text" class="pin-text"></span>
+    </button>
+    <button id="pin-clear" class="pin-clear" type="button" aria-label="Unpin">\u2715</button>
+  </div>
+
   <main id="messages" class="messages" aria-live="polite"></main>
 
   <div id="drop" class="drop-hint" hidden><span>Drop to send</span></div>
@@ -120,6 +128,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="supabase.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

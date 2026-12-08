@@ -576,3 +576,45 @@ input[type="text"]:focus, input[type="password"]:focus {
 .chip.offline { opacity: .62; }
 .chip .seen { font-size: 11px; color: var(--muted); }
 .chip .dot.off { background: #64748B; box-shadow: none; }
+
+/* ---------- pinned message ---------- */
+
+.pin-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 12px;
+  background: rgba(34, 211, 238, .08);
+  border-bottom: 1px solid var(--line);
+}
+.pin-jump {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.pin-icon { flex: 0 0 auto; }
+.pin-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin-clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 2px 6px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.pin-clear:hover { color: var(--text); }
+.pin-btn { border: 0; background: transparent; color: var(--muted); font-size: 11px; line-height: 1; padding: 2px 4px; border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .12s ease, color .12s ease; }
+.row:hover .pin-btn, .pin-btn:focus-visible { opacity: 1; }
+.pin-btn:hover { color: var(--cyan); }
+@media (hover: none) { .pin-btn { opacity: .5; } }
