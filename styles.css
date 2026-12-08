@@ -842,3 +842,18 @@ button.primary:active, .composer button[type="submit"]:active { transform: trans
 @media (min-width: 1500px) {
   .stack { max-width: min(70%, 900px); }
 }
+
+/* ---------- mentions: pick with arrows, and show what is for you ---------- */
+.mention-item.active { background: rgba(34, 211, 238, .14); }
+.for-you {
+  font-size: 10px;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--pink);
+  margin: 2px 3px 1px;
+}
+.row.for-me .bubble {
+  border-color: rgba(244, 114, 182, .5);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 12px 30px rgba(60, 12, 40, .45), 0 0 0 1px rgba(244, 114, 182, .18);
+}

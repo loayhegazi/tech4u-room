@@ -50,6 +50,9 @@
     pinId: null,
     videoStatus: null,
     reactions: {},
+    mentionHits: [],
+    mentionIndex: 0,
+    mentionQuery: null,
     loading: false,
     userScrolled: false
   };
@@ -637,6 +640,16 @@
     });
 
     el.input.addEventListener("keydown", function (event) {
+      if (mentionMenuOpen() && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        moveMention(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (mentionMenuOpen() && (event.key === "Enter" || event.key === "Tab")) {
+        event.preventDefault();
+        acceptMention();
+        return;
+      }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         sendText();
@@ -1146,8 +1159,16 @@
       }
     }
 
+    var mentionMe = false;
+    if (!mine && state.me && message.body) {
+      var handle = String(state.me.username).replace(/[^a-z0-9_]/gi, "");
+      if (handle) {
+        mentionMe = new RegExp("@" + handle + "\\b", "i").test(message.body);
+      }
+    }
+
     var row = document.createElement("div");
-    row.className = "row" + (mine ? " mine" : "") + (isPending ? " pending" : "");
+    row.className = "row" + (mine ? " mine" : "") + (isPending ? " pending" : "") + (mentionMe ? " for-me" : "");
     row.dataset.id = String(message.id);
 
     var avatar = document.createElement("div");
@@ -1164,6 +1185,13 @@
       who.className = "who";
       who.textContent = member.display_name;
       stack.appendChild(who);
+    }
+
+    if (mentionMe) {
+      var forYou = document.createElement("div");
+      forYou.className = "for-you";
+      forYou.textContent = "for you";
+      stack.appendChild(forYou);
     }
 
     if (gone) {
@@ -1374,8 +1402,12 @@
     var hits = !q ? [] : ids.map(function (id) { return state.members[id]; })
       .filter(function (m) { return String(m.username).toLowerCase().indexOf(q.query) === 0; });
     el.mentionMenu.innerHTML = "";
+    if (q && q.query !== state.mentionQuery) state.mentionIndex = 0;
+    state.mentionQuery = q ? q.query : null;
+    state.mentionHits = hits;
     if (!hits.length) { el.mentionMenu.hidden = true; return; }
-    hits.forEach(function (m) {
+    if (state.mentionIndex >= hits.length) state.mentionIndex = 0;
+    hits.forEach(function (m, idx) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "mention-item";
@@ -1388,9 +1420,41 @@
       b.appendChild(av);
       b.appendChild(nm);
       b.addEventListener("click", function () { applyMention(q, m.username); });
+      b.addEventListener("mouseenter", function () {
+        state.mentionIndex = idx;
+        paintMentionActive();
+      });
       el.mentionMenu.appendChild(b);
     });
+    paintMentionActive();
     el.mentionMenu.hidden = false;
+  }
+
+  function mentionMenuOpen() {
+    return !!(el.mentionMenu && !el.mentionMenu.hidden && state.mentionHits && state.mentionHits.length);
+  }
+
+  function paintMentionActive() {
+    if (!el.mentionMenu) return;
+    var items = el.mentionMenu.querySelectorAll(".mention-item");
+    for (var i = 0; i < items.length; i++) {
+      if (i === state.mentionIndex) items[i].classList.add("active");
+      else items[i].classList.remove("active");
+    }
+  }
+
+  function moveMention(delta) {
+    var n = state.mentionHits.length;
+    if (!n) return;
+    state.mentionIndex = (state.mentionIndex + delta + n) % n;
+    paintMentionActive();
+  }
+
+  function acceptMention() {
+    var q = currentMentionQuery();
+    if (!q || !mentionMenuOpen()) return;
+    var m = state.mentionHits[state.mentionIndex] || state.mentionHits[0];
+    applyMention(q, m.username);
   }
 
   function applyMention(q, username) {
