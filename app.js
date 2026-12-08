@@ -31,7 +31,7 @@
     insertChannel: null,
     presenceChannel: null,
     loading: false,
-    follow: true
+    userScrolled: false
   };
 
   var el = {};
@@ -288,6 +288,7 @@
     } else {
       res.data.forEach(function (m) { appendMessage(m); });
     }
+    state.userScrolled = false;
     scrollToBottom(true);
     state.loading = false;
   }
@@ -320,7 +321,10 @@
     el.send.addEventListener("click", sendText);
 
     el.messages.addEventListener("scroll", function () {
-      state.follow = nearBottom();
+      if (nearBottom()) state.userScrolled = false;
+    });
+    ["wheel", "touchmove", "keydown"].forEach(function (evt) {
+      el.messages.addEventListener(evt, function () { state.userScrolled = true; }, { passive: true });
     });
 
     el.input.addEventListener("keydown", function (event) {
@@ -632,11 +636,12 @@
     if (empty) empty.remove();
     var stick = nearBottom();
     appendMessage(row);
-    scrollToBottom(stick);
+    scrollToBottom(stick || !state.userScrolled);
   }
 
   function addPending(message) {
     state.pending[message.id] = message;
+    state.userScrolled = false;
     appendMessage(message, true);
     scrollToBottom(true);
   }
@@ -688,7 +693,7 @@
 
     if (message.media_type) {
       stack.appendChild(buildMedia(message, isPending, function () {
-        scrollToBottom(state.follow);
+        scrollToBottom(!state.userScrolled);
       }));
     }
 
