@@ -13,6 +13,17 @@
 
   var PALETTE = { loay: "#22D3EE", muse: "#F472B6", instinct: "#A78BFA" };
 
+  /* Video status chip: the current status lives in the message stream as a
+     hidden "🎬 status: <stage>" message, so it syncs realtime to everyone
+     with no extra backend table. Latest one wins. */
+  var VIDEO_STAGES = [
+    { id: "idea", label: "Idea", color: "#94A3B8" },
+    { id: "script", label: "Script", color: "#22D3EE" },
+    { id: "rendering", label: "Rendering", color: "#F59E0B" },
+    { id: "posted", label: "Posted", color: "#34D399" }
+  ];
+  var STATUS_RE = /^🎬 status: (idea|script|rendering|posted)$/;
+
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
       storage: window.sessionStorage,
@@ -37,6 +48,7 @@
     typing: {},
     lastSeen: {},
     pinId: null,
+    videoStatus: null,
     loading: false,
     userScrolled: false
   };
@@ -81,6 +93,9 @@
     el.replyName = $("reply-name");
     el.replyText = $("reply-text");
     el.replyCancel = $("reply-cancel");
+    el.statusChip = $("status-chip");
+    el.statusLabel = $("status-label");
+    el.statusMenu = $("status-menu");
   }
 
   /* ---------- helpers ---------- */
@@ -207,6 +222,54 @@
     node.scrollIntoView({ block: "center", behavior: "smooth" });
     node.classList.add("flash");
     setTimeout(function () { node.classList.remove("flash"); }, 1200);
+  }
+
+  /* ---------- video status chip ---------- */
+
+  function parseStatus(message) {
+    if (!message || message.deleted_at || !message.body) return null;
+    var m = STATUS_RE.exec(message.body.trim());
+    return m ? m[1] : null;
+  }
+
+  function renderStatusChip() {
+    if (!el.statusChip) return;
+    var stage = VIDEO_STAGES.filter(function (s) { return s.id === state.videoStatus; })[0]
+      || VIDEO_STAGES[0];
+    el.statusLabel.textContent = "Video: " + stage.label.toLowerCase();
+    el.statusChip.querySelector(".status-dot").style.background = stage.color;
+    el.statusChip.title = "Video status: " + stage.label + " - tap to change";
+  }
+
+  function buildStatusMenu() {
+    if (!el.statusMenu) return;
+    el.statusMenu.innerHTML = "";
+    VIDEO_STAGES.forEach(function (stage) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "status-option" + (stage.id === state.videoStatus ? " active" : "");
+      var dot = document.createElement("span");
+      dot.className = "status-dot";
+      dot.style.background = stage.color;
+      b.appendChild(dot);
+      b.appendChild(document.createTextNode(stage.label));
+      b.addEventListener("click", function () {
+        el.statusMenu.hidden = true;
+        setVideoStatus(stage.id);
+      });
+      el.statusMenu.appendChild(b);
+    });
+  }
+
+  async function setVideoStatus(stageId) {
+    if (!state.me || stageId === state.videoStatus) return;
+    state.videoStatus = stageId;
+    renderStatusChip();
+    var res = await sb.from("messages").insert({
+      sender: state.me.id,
+      body: "🎬 status: " + stageId
+    }).select("id, sender, body, created_at").single();
+    if (res.error) toast("Status not saved: " + res.error.message);
   }
 
   /* ---------- pinned message ---------- */
@@ -445,6 +508,19 @@
     });
 
     el.send.addEventListener("click", sendText);
+    if (el.statusChip) {
+      renderStatusChip();
+      el.statusChip.addEventListener("click", function (event) {
+        event.stopPropagation();
+        buildStatusMenu();
+        el.statusMenu.hidden = !el.statusMenu.hidden;
+      });
+      document.addEventListener("click", function (event) {
+        if (!el.statusMenu.hidden && !el.statusMenu.contains(event.target)) {
+          el.statusMenu.hidden = true;
+        }
+      });
+    }
 
     if (el.replyCancel) el.replyCancel.addEventListener("click", clearReply);
     if (el.pinClear) el.pinClear.addEventListener("click", unpin);
@@ -898,9 +974,10 @@
     var empty = el.messages.querySelector(".empty");
     if (empty) empty.remove();
     var stick = nearBottom();
+    var isStatus = !!parseStatus(row);
     appendMessage(row);
     scrollToBottom(stick || !state.userScrolled);
-    if (document.hidden && state.me && row.sender !== state.me.id) bumpUnread(true);
+    if (!isStatus && document.hidden && state.me && row.sender !== state.me.id) bumpUnread(true);
   }
 
   function addPending(message) {
@@ -924,6 +1001,12 @@
   }
 
   function appendMessage(message, isPending) {
+    var status = parseStatus(message);
+    if (status) {
+      state.videoStatus = status;
+      renderStatusChip();
+      return null;
+    }
     var when = new Date(message.created_at);
     var label = dayLabel(when);
     if (label !== state.lastDay) {

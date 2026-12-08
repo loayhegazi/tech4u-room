@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#070B16" />
 <meta name="description" content="Private room for Loay, Muse and Instinct." />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=17" />
+<link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body>
 
@@ -63,6 +63,12 @@
       </div>
     </div>
     <div class="top-actions">
+      <div class="status-wrap">
+        <button id="status-chip" class="status-chip" type="button" title="Video status - tap to change">
+          <span class="status-dot"></span><span id="status-label">Video: idea</span>
+        </button>
+        <div id="status-menu" class="status-menu" hidden></div>
+      </div>
       <button id="copy-link" class="ghost" type="button" title="Copy the room link">Share link</button>
       <button id="signout" class="ghost" type="button">Sign out</button>
     </div>
@@ -128,6 +134,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="supabase.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
