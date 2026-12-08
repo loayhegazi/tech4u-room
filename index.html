@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#070B16" />
 <meta name="description" content="Private room for Loay, Muse and Instinct." />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=7" />
+<link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
 
@@ -72,6 +72,14 @@
 
   <div id="drop" class="drop-hint" hidden><span>Drop to send</span></div>
 
+  <div id="reply-strip" class="reply-strip" hidden>
+    <div class="reply-body">
+      <span class="reply-label">Replying to <strong id="reply-name"></strong></span>
+      <span id="reply-text" class="reply-text"></span>
+    </div>
+    <button id="reply-cancel" class="reply-cancel" type="button" aria-label="Cancel reply">✕</button>
+  </div>
+
   <footer class="composer">
     <button id="attach" class="icon-btn" type="button" title="Send a photo or video" aria-label="Send a photo or video">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -106,6 +114,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="supabase.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

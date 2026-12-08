@@ -25,6 +25,8 @@
     me: null,
     members: {},
     signed: {},
+    byId: {},
+    replyTo: null,
     pending: {},
     lastDay: null,
     online: {},
@@ -63,6 +65,10 @@
     el.lightboxClose = $("lightbox-close");
     el.lightboxDownload = $("lightbox-download");
     el.toast = $("toast");
+    el.replyStrip = $("reply-strip");
+    el.replyName = $("reply-name");
+    el.replyText = $("reply-text");
+    el.replyCancel = $("reply-cancel");
   }
 
   /* ---------- helpers ---------- */
@@ -158,6 +164,37 @@
     buildEmojiPanel();
     var show = typeof force === "boolean" ? force : el.emojiPanel.hidden;
     el.emojiPanel.hidden = !show;
+  }
+
+  /* ---------- reply to a message ---------- */
+
+  function snippet(message) {
+    if (!message) return "";
+    var text = (message.body || "").replace(/\s+/g, " ").trim();
+    if (!text) text = message.media_type === "video" ? "Video" : "Photo";
+    return text.length > 90 ? text.slice(0, 90) + "…" : text;
+  }
+
+  function setReply(message) {
+    state.replyTo = message;
+    if (!el.replyStrip) return;
+    el.replyName.textContent = memberFor(message.sender).display_name;
+    el.replyText.textContent = snippet(message);
+    el.replyStrip.hidden = false;
+    el.input.focus();
+  }
+
+  function clearReply() {
+    state.replyTo = null;
+    if (el.replyStrip) el.replyStrip.hidden = true;
+  }
+
+  function jumpTo(id) {
+    var node = el.messages.querySelector('[data-id="' + String(id) + '"]');
+    if (!node) return;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.classList.add("flash");
+    setTimeout(function () { node.classList.remove("flash"); }, 1200);
   }
 
   /* ---------- delete own message ---------- */
@@ -262,7 +299,7 @@
   async function loadMessages() {
     state.loading = true;
     var res = await sb.from("messages")
-      .select("id, sender, body, media_path, media_type, media_name, created_at")
+      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to")
       .order("created_at", { ascending: true })
       .limit(400);
 
@@ -274,6 +311,21 @@
 
     var paths = res.data.filter(function (m) { return m.media_path; }).map(function (m) { return m.media_path; });
     await ensureSigned(paths);
+
+    state.byId = {};
+    res.data.forEach(function (m) { state.byId[m.id] = m; });
+    var missing = [];
+    res.data.forEach(function (m) {
+      if (m.reply_to && !state.byId[m.reply_to]) missing.push(m.reply_to);
+    });
+    if (missing.length) {
+      var extra = await sb.from("messages")
+        .select("id, sender, body, media_type, media_name, created_at")
+        .in("id", missing);
+      if (!extra.error && extra.data) {
+        extra.data.forEach(function (m) { state.byId[m.id] = m; });
+      }
+    }
 
     el.messages.innerHTML = "";
     state.lastDay = null;
@@ -320,6 +372,8 @@
 
     el.send.addEventListener("click", sendText);
 
+    if (el.replyCancel) el.replyCancel.addEventListener("click", clearReply);
+
     el.messages.addEventListener("scroll", function () {
       if (nearBottom()) state.userScrolled = false;
     });
@@ -351,7 +405,7 @@
       toggleEmoji(false);
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape") toggleEmoji(false);
+      if (event.key === "Escape") { toggleEmoji(false); clearReply(); }
     });
 
     el.input.addEventListener("paste", function (event) {
@@ -584,12 +638,14 @@
         sender: state.me.id,
         media_path: path,
         media_type: isImage ? "image" : "video",
-        media_name: file.name || path.split("/").pop()
-      }).select("id, sender, body, media_path, media_type, media_name, created_at").single();
+        media_name: file.name || path.split("/").pop(),
+        reply_to: state.replyTo ? state.replyTo.id : null
+      }).select("id, sender, body, media_path, media_type, media_name, created_at, reply_to").single();
       if (ins.error) throw ins.error;
 
       await ensureSigned([path]);
       removePending(tempId);
+      clearReply();
       upsertMessage(ins.data);
     } catch (err) {
       removePending(tempId);
@@ -610,8 +666,12 @@
     var tempId = "t" + Date.now();
     addPending({ id: tempId, sender: state.me.id, body: text, created_at: new Date().toISOString() });
 
-    var res = await sb.from("messages").insert({ sender: state.me.id, body: text })
-      .select("id, sender, body, media_path, media_type, media_name, created_at").single();
+    var res = await sb.from("messages").insert({
+      sender: state.me.id,
+      body: text,
+      reply_to: state.replyTo ? state.replyTo.id : null
+    })
+      .select("id, sender, body, media_path, media_type, media_name, created_at, reply_to").single();
 
     if (res.error) {
       removePending(tempId);
@@ -619,6 +679,7 @@
       return;
     }
     removePending(tempId);
+    clearReply();
     upsertMessage(res.data);
   }
 
@@ -629,9 +690,17 @@
 
   /* ---------- rendering ---------- */
 
-  function upsertMessage(row) {
+  async function upsertMessage(row) {
     if (!row) return;
     if (el.messages.querySelector('[data-id="' + String(row.id) + '"]')) return;
+    if (row.reply_to && !state.byId[row.reply_to]) {
+      var parentRes = await sb.from("messages")
+        .select("id, sender, body, media_type, media_name, created_at")
+        .eq("id", row.reply_to)
+        .maybeSingle();
+      if (!parentRes.error && parentRes.data) state.byId[parentRes.data.id] = parentRes.data;
+    }
+    state.byId[row.id] = row;
     var empty = el.messages.querySelector(".empty");
     if (empty) empty.remove();
     var stick = nearBottom();
@@ -670,6 +739,7 @@
 
     var member = memberFor(message.sender);
     var mine = state.me && message.sender === state.me.id;
+    state.byId[message.id] = message;
 
     var row = document.createElement("div");
     row.className = "row" + (mine ? " mine" : "") + (isPending ? " pending" : "");
@@ -689,6 +759,22 @@
       who.className = "who";
       who.textContent = member.display_name;
       stack.appendChild(who);
+    }
+
+    if (message.reply_to && state.byId[message.reply_to]) {
+      var parentMsg = state.byId[message.reply_to];
+      var quote = document.createElement("button");
+      quote.type = "button";
+      quote.className = "quote";
+      quote.title = "Go to the quoted message";
+      var quoteWho = document.createElement("strong");
+      quoteWho.textContent = memberFor(parentMsg.sender).display_name;
+      var quoteText = document.createElement("span");
+      quoteText.textContent = snippet(parentMsg);
+      quote.appendChild(quoteWho);
+      quote.appendChild(quoteText);
+      quote.addEventListener("click", function () { jumpTo(parentMsg.id); });
+      stack.appendChild(quote);
     }
 
     if (message.media_type) {
@@ -713,6 +799,14 @@
       meta.appendChild(document.createTextNode(message.media_type ? "Sending…" : "Sending…"));
     } else {
       meta.appendChild(document.createTextNode(clock(when)));
+      var rep = document.createElement("button");
+      rep.type = "button";
+      rep.className = "reply-btn";
+      rep.textContent = "↩";
+      rep.title = "Reply to this message";
+      rep.setAttribute("aria-label", "Reply to this message");
+      rep.addEventListener("click", function () { setReply(message); });
+      meta.appendChild(rep);
       if (mine) {
         var del = document.createElement("button");
         del.type = "button";
