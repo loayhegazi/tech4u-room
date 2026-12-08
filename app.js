@@ -30,7 +30,8 @@
     online: {},
     insertChannel: null,
     presenceChannel: null,
-    loading: false
+    loading: false,
+    follow: true
   };
 
   var el = {};
@@ -317,6 +318,10 @@
     });
 
     el.send.addEventListener("click", sendText);
+
+    el.messages.addEventListener("scroll", function () {
+      state.follow = nearBottom();
+    });
 
     el.input.addEventListener("keydown", function (event) {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -683,7 +688,7 @@
 
     if (message.media_type) {
       stack.appendChild(buildMedia(message, isPending, function () {
-        scrollToBottom(stick && isLastRow(row));
+        scrollToBottom(state.follow);
       }));
     }
 
