@@ -429,6 +429,10 @@
       if (el.emojiPanel.contains(event.target) || el.emoji.contains(event.target)) return;
       toggleEmoji(false);
     });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) clearUnread();
+    });
+
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") { toggleEmoji(false); clearReply(); if (el.mentionMenu) el.mentionMenu.hidden = true; }
     });
@@ -780,6 +784,17 @@
 
   /* ---------- rendering ---------- */
 
+  function bumpUnread(fromOther) {
+    if (!fromOther) return;
+    state.unread = (state.unread || 0) + 1;
+    document.title = "(" + state.unread + ") Tech4U Room";
+  }
+
+  function clearUnread() {
+    state.unread = 0;
+    document.title = "Tech4U Room";
+  }
+
   async function upsertMessage(row) {
     if (!row) return;
     if (el.messages.querySelector('[data-id="' + String(row.id) + '"]')) return;
@@ -796,6 +811,7 @@
     var stick = nearBottom();
     appendMessage(row);
     scrollToBottom(stick || !state.userScrolled);
+    if (document.hidden && state.me && row.sender !== state.me.id) bumpUnread(true);
   }
 
   function addPending(message) {
