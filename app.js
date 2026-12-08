@@ -133,7 +133,7 @@
   }
 
   function clock(date) {
-    return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: true });
   }
 
   function memberFor(senderId) {
