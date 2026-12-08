@@ -7,6 +7,7 @@
   var ROOM_DOMAIN = "tech4u.room";
   var BUCKET = "chat-media";
   var MAX_VIDEO_BYTES = 45 * 1024 * 1024;
+  var MAX_FILE_BYTES = 40 * 1024 * 1024;
   var SIGNED_TTL = 60 * 60 * 6;
   var REMEMBER_KEY = "t4room.session";
 
@@ -67,6 +68,7 @@
     el.lightboxClose = $("lightbox-close");
     el.lightboxDownload = $("lightbox-download");
     el.toast = $("toast");
+    el.mentionMenu = $("mention-menu");
     el.presenceBar = $("presence-bar");
     el.typing = $("typing");
     el.replyStrip = $("reply-strip");
@@ -409,6 +411,7 @@
     el.input.addEventListener("input", function () {
       autoGrow();
       pingTyping();
+      updateMentionMenu();
     });
 
     el.attach.addEventListener("click", function () { el.file.click(); });
@@ -427,7 +430,7 @@
       toggleEmoji(false);
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape") { toggleEmoji(false); clearReply(); }
+      if (event.key === "Escape") { toggleEmoji(false); clearReply(); if (el.mentionMenu) el.mentionMenu.hidden = true; }
     });
 
     el.input.addEventListener("paste", function (event) {
@@ -697,8 +700,9 @@
   async function uploadAndSend(file) {
     var isImage = /^image\//.test(file.type);
     var isVideo = /^video\//.test(file.type);
-    if (!isImage && !isVideo) { toast("Only photos and videos can be sent here."); return; }
-    if (isVideo && file.size > MAX_VIDEO_BYTES) { toast("That video is too big. Keep it under 45 MB."); return; }
+    var kind = isImage ? "image" : isVideo ? "video" : "file";
+    var limit = isVideo ? MAX_VIDEO_BYTES : MAX_FILE_BYTES;
+    if (file.size > limit) { toast("That file is too big. Keep it under " + Math.round(limit / (1024 * 1024)) + " MB."); return; }
 
     var tempId = "u" + Date.now() + Math.random().toString(16).slice(2);
     var localUrl = URL.createObjectURL(file);
@@ -706,7 +710,7 @@
       id: tempId,
       sender: state.me.id,
       body: "",
-      media_type: isImage ? "image" : "video",
+      media_type: kind,
       media_name: file.name,
       created_at: new Date().toISOString(),
       local_url: localUrl
@@ -714,7 +718,7 @@
 
     try {
       var payload = isImage ? await shrinkImage(file) : file;
-      var ext = extensionFor(payload, isImage ? "jpg" : "mp4");
+      var ext = extensionFor(payload, isImage ? "jpg" : isVideo ? "mp4" : "bin");
       var path = state.me.id + "/" + Date.now() + "-" + safeName(file.name || ("clip." + ext));
       if (!/\.[a-z0-9]+$/.test(path)) path += "." + ext;
 
@@ -728,7 +732,7 @@
       var ins = await sb.from("messages").insert({
         sender: state.me.id,
         media_path: path,
-        media_type: isImage ? "image" : "video",
+        media_type: kind,
         media_name: file.name || path.split("/").pop(),
         reply_to: state.replyTo ? state.replyTo.id : null
       }).select("id, sender, body, media_path, media_type, media_name, created_at, reply_to, deleted_at").single();
@@ -947,8 +951,25 @@
 
     if (!url) {
       wrap.classList.add("loading");
-      wrap.textContent = message.media_type === "video" ? "Loading video…" : "Loading photo…";
+      wrap.textContent = message.media_type === "video" ? "Loading video…" : message.media_type === "file" ? "Loading file…" : "Loading photo…";
       return wrap;
+    }
+
+    if (message.media_type === "file") {
+      var chip = document.createElement("a");
+      chip.className = "file-chip";
+      chip.href = url;
+      chip.target = "_blank";
+      chip.rel = "noopener noreferrer";
+      var chipIcon = document.createElement("span");
+      chipIcon.className = "file-icon";
+      chipIcon.textContent = "\ud83d\udcc4";
+      var chipName = document.createElement("span");
+      chipName.className = "file-name";
+      chipName.textContent = message.media_name || "File";
+      chip.appendChild(chipIcon);
+      chip.appendChild(chipName);
+      return chip;
     }
 
     if (message.media_type === "video") {
@@ -973,21 +994,94 @@
     return wrap;
   }
 
+  function memberByUsername(username) {
+    var ids = Object.keys(state.members);
+    for (var i = 0; i < ids.length; i++) {
+      if (String(state.members[ids[i]].username).toLowerCase() === username) return state.members[ids[i]];
+    }
+    return null;
+  }
+
   function appendRichText(container, text) {
-    var pattern = /(https?:\/\/[^\s<]+)/g;
+    var pattern = /(https?:\/\/[^\s<]+)|(^|[\s(])@([a-z0-9_]{2,20})/gi;
     var last = 0;
     var match;
     while ((match = pattern.exec(text)) !== null) {
-      if (match.index > last) container.appendChild(document.createTextNode(text.slice(last, match.index)));
-      var link = document.createElement("a");
-      link.href = match[0];
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = match[0];
-      container.appendChild(link);
-      last = match.index + match[0].length;
+      var start = match.index;
+      if (start > last) container.appendChild(document.createTextNode(text.slice(last, start)));
+      if (match[1]) {
+        var link = document.createElement("a");
+        link.href = match[1];
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = match[1];
+        container.appendChild(link);
+        last = start + match[1].length;
+      } else {
+        if (match[2]) container.appendChild(document.createTextNode(match[2]));
+        var handle = match[3].toLowerCase();
+        var span = document.createElement("span");
+        span.className = "mention";
+        span.textContent = "@" + match[3];
+        var member = memberByUsername(handle);
+        if (member) span.title = member.display_name;
+        if (state.me && handle === String(state.me.username).toLowerCase()) span.classList.add("me");
+        container.appendChild(span);
+        last = start + match[0].length;
+      }
     }
     if (last < text.length) container.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  /* ---------- mention autocomplete ---------- */
+
+  function currentMentionQuery() {
+    var input = el.input;
+    var pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+    var upto = input.value.slice(0, pos);
+    var m = /(?:^|\s)@([a-z0-9_]*)$/i.exec(upto);
+    if (!m) return null;
+    return { query: m[1].toLowerCase(), start: pos - m[1].length - 1, end: pos };
+  }
+
+  function updateMentionMenu() {
+    if (!el.mentionMenu) return;
+    var q = currentMentionQuery();
+    var ids = Object.keys(state.members);
+    var hits = !q ? [] : ids.map(function (id) { return state.members[id]; })
+      .filter(function (m) { return String(m.username).toLowerCase().indexOf(q.query) === 0; });
+    el.mentionMenu.innerHTML = "";
+    if (!hits.length) { el.mentionMenu.hidden = true; return; }
+    hits.forEach(function (m) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "mention-item";
+      var av = document.createElement("span");
+      av.className = "avatar-sm";
+      av.style.background = colorFor(m.username);
+      av.textContent = initials(m.display_name);
+      var nm = document.createElement("span");
+      nm.textContent = "@" + m.username;
+      b.appendChild(av);
+      b.appendChild(nm);
+      b.addEventListener("click", function () { applyMention(q, m.username); });
+      el.mentionMenu.appendChild(b);
+    });
+    el.mentionMenu.hidden = false;
+  }
+
+  function applyMention(q, username) {
+    var input = el.input;
+    var before = input.value.slice(0, q.start);
+    var after = input.value.slice(q.end);
+    var token = "@" + username + " ";
+    input.value = before + token + after;
+    var pos = before.length + token.length;
+    input.focus();
+    try { input.setSelectionRange(pos, pos); } catch (e) {}
+    el.mentionMenu.hidden = true;
+    el.mentionMenu.innerHTML = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function openLightbox(url, type, name) {
