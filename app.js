@@ -618,7 +618,19 @@
         var data = payload && payload.payload ? payload.payload : null;
         if (!data || !data.id) return;
         if (state.me && data.id === state.me.id) return;
-        state.typing[data.id] = Date.now();
+        state.typing[data.id] = Date.now() + 4000;
+        renderTyping();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "room_typing" }, function (payload) {
+        var row = payload.new;
+        if (!row || !row.member) return;
+        if (state.me && row.member === state.me.id) return;
+        var until = new Date(row.until).getTime();
+        if (!until || until < Date.now()) {
+          delete state.typing[row.member];
+        } else {
+          state.typing[row.member] = until;
+        }
         renderTyping();
       })
       .subscribe();
@@ -637,7 +649,7 @@
     if (!el.typing) return;
     var now = Date.now();
     Object.keys(state.typing).forEach(function (id) {
-      if (now - state.typing[id] >= 4000) delete state.typing[id];
+      if (!(state.typing[id] > now)) delete state.typing[id];
     });
     var active = Object.keys(state.typing);
     if (!active.length) {
